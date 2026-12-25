@@ -112,6 +112,7 @@
       .nm{font-size:11.5px;font-weight:700;margin:0 4px 1px}
       .bub{max-width:86%;padding:6px 10px;border-radius:12px;background:#262a33;white-space:pre-wrap;overflow-wrap:anywhere;position:relative}
       .mine .bub{background:#2b4a8a}
+      .bub.me{box-shadow:inset 3px 0 0 #e3b341;background:#33301f}
       .bub a{color:#8cc2ff}
       .bub time{display:none;position:absolute;top:-16px;font-size:10.5px;color:#8b90a0;white-space:nowrap;background:#16181d;padding:0 4px;border-radius:4px}
       .row:not(.mine) .bub time{left:4px}.row.mine .bub time{right:4px}
@@ -144,7 +145,7 @@
       <div class='note' hidden></div>
       <div class='list'></div>
       <button class='jump' hidden></button>
-      <div class='cmp'><textarea rows='1' maxlength='500' placeholder='Message everyone...'></textarea><button class='send'>Send</button></div>
+      <div class='cmp'><textarea rows='1' maxlength='500' placeholder='Message everyone... (Esc hides, \u2191 last message)'></textarea><button class='send'>Send</button></div>
       <span class='cnt' hidden></span>
       <div class='pane setup' hidden></div>
       <div class='pane set' hidden></div>
@@ -187,15 +188,15 @@
 
   function render(mode = 'keep') {
     const prevH = listEl.scrollHeight, prevTop = listEl.scrollTop, was = nearBottom();
-    listEl.textContent = '';
+    const frag = document.createDocumentFragment();          // build off-screen, then swap in once (faster with many messages)
     if (hasMore) {
       const ob = el('button', { className: 'older', textContent: 'Load older messages' });
-      ob.onclick = loadOlder; listEl.append(ob);
+      ob.onclick = loadOlder; frag.append(ob);
     }
     let divEl = null;
     for (const it of buildItems(sortedMsgs(msgs), divKey, KEY)) {
-      if (it.type === 'day') listEl.append(el('div', { className: 'day', textContent: it.label }));
-      else if (it.type === 'new') { divEl = el('div', { className: 'newdiv', textContent: 'New messages' }); listEl.append(divEl); }
+      if (it.type === 'day') frag.append(el('div', { className: 'day', textContent: it.label }));
+      else if (it.type === 'new') { divEl = el('div', { className: 'newdiv', textContent: 'New messages' }); frag.append(divEl); }
       else {
         const m = it.m, parts = linkify(m.t);
         const bub = el('div', { className: 'bub' });
@@ -203,9 +204,11 @@
         bub.append(el('time', { textContent: new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }));
         const row = el('div', { className: 'row' + (it.mine ? ' mine' : '') + (it.showName ? ' first' : '') });
         if (it.showName && !it.mine) { const nm = el('span', { className: 'nm', textContent: m.n }); nm.style.color = 'hsl(' + hue(m.n) + ',70%,68%)'; row.append(nm); }
-        row.append(bub); listEl.append(row);
+        if (!it.mine && mentionsMe(m.t)) bub.classList.add('me');
+        row.append(bub); frag.append(row);
       }
     }
+    listEl.textContent = ''; listEl.append(frag);
     if (mode === 'bottom' || (mode === 'keep' && was)) listEl.scrollTop = listEl.scrollHeight;
     else if (mode === 'divider') { divEl ? (listEl.scrollTop = divEl.offsetTop - 30) : (listEl.scrollTop = listEl.scrollHeight); }
     else if (mode === 'older') listEl.scrollTop = prevTop + (listEl.scrollHeight - prevH);
@@ -239,13 +242,15 @@
     } catch {}
   };
 
+  // a message that says your name (or @name) is highlighted and always beeps
+  const mentionsMe = t => { if (!NAME) return false; const n = NAME.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return new RegExp('(^|[^\\w])@?' + n + '($|[^\\w])', 'i').test(t); };
   const onNew = keys => {
     rememberAuthors();
     const others = keys.filter(k => nameKey(msgs.get(k).n) !== KEY);
     const was = nearBottom();
     render('keep');
     if (others.length) {
-      if (!visible()) beep();
+      if (!visible() || others.some(k => mentionsMe(msgs.get(k).t))) beep();
       if (visible() && !was) { const n = unread(); jump.hidden = false; jump.textContent = '\u2193 ' + n + ' new'; }
     }
     markRead();
@@ -335,7 +340,7 @@
       const r = await fetch(api('messages'), { method: 'POST', body: JSON.stringify({ n: NAME, t: text.slice(0, 500), ts: { '.sv': 'timestamp' } }) });
       if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'Message rejected (rules or size).' : 'Send failed (' + r.status + ')');
       const j = await r.json();
-      ta.value = ''; ta.style.height = 'auto'; cnt.hidden = true;
+      lastSent = text; ta.value = ''; ta.style.height = 'auto'; cnt.hidden = true;
       const added = applyEvent(msgs, { path: '/' + j.name, data: { n: NAME, t: text.slice(0, 500), ts: Date.now() } });
       authors[KEY] = NAME;
       if (added.length) { render('bottom'); readKey = lastKey(); markRead(); }
@@ -346,7 +351,12 @@
     sending = false; sendBtn.disabled = false; ta.focus();
   }
   sendBtn.onclick = send;
-  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+  let lastSent = '';
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+    else if (e.key === 'Escape') { e.preventDefault(); setMin(true); }                                  // Esc tucks the chat away
+    else if (e.key === 'ArrowUp' && !ta.value && lastSent) { e.preventDefault(); ta.value = lastSent; ta.dispatchEvent(new Event('input')); }   // bring back your last message
+  });
   ta.addEventListener('input', () => {
     ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 96) + 'px';
     cnt.hidden = ta.value.length < 400; cnt.textContent = ta.value.length + '/500';
