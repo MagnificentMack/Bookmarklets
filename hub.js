@@ -7,6 +7,9 @@
   const CDN = SRC.slice(0, SRC.indexOf('/gh/')) || 'https://cdn.jsdelivr.net';
   const base = (v = VER) => CDN + '/gh/' + USER + '/' + REPO + '@' + v + '/';
   const bust = u => u + (u.includes('?') ? '&' : '?') + '_=' + Date.now();
+  // Tool files use one address per hub opening, so a file fetched ahead of time (prefetch) is reused when the tool runs
+  const T0 = Date.now();
+  const vurl = f => base() + f + '?_=' + T0;
   const ID = '__hub_root';
   document.getElementById(ID)?.remove();
 
@@ -130,6 +133,7 @@
       .i{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;cursor:pointer}
       .i.sel,.i:hover{background:var(--hv)}
       .i .t{flex:1;min-width:0}
+      .num{color:var(--mut);font-size:.75em;width:10px;text-align:center;opacity:.7}
       .i small{display:block;color:var(--mut);margin-top:2px}
       .st{color:var(--mut);padding:2px 4px;font-size:1.1em}
       .st.on{color:#f5b400}
@@ -166,7 +170,7 @@
     </style>
     <div class='p'>
       <div class='h'>
-        <input class='q' placeholder='Search tools...'>
+        <input class='q' placeholder='Search tools... (or press 1-9)'>
         <span class='ttl' hidden>Settings</span>
         <span class='ic gear' title='Settings'>\u2699\uFE0E</span>
         <span class='ic x' title='Close'>\u2715</span>
@@ -229,8 +233,9 @@
       const open = menuFor === t.file;
       const more = el('span', { className: 'st more' + (open ? ' on' : ''), title: 'More ways to launch', textContent: '\u22EE' });
       more.onclick = e => { e.stopPropagation(); menuFor = open ? '' : t.file; manual = null; if (!open) markSeen(t); render(); q.focus(); };
-      const row = el('div', { className: 'i' + (i === sel ? ' sel' : '') }, txt, star, more);
+      const row = el('div', { className: 'i' + (i === sel ? ' sel' : '') }, ...(i < 9 && !qs ? [el('span', { className: 'num', textContent: i + 1, title: 'Press ' + (i + 1) + ' to run' })] : []), txt, star, more);
       row.onclick = () => run(t);
+      row.addEventListener('pointerenter', () => prefetch(t));
       lPane.append(row);
       if (open) {
         const item = (label, fn, cls = '') => el('button', { className: 'mi ' + cls, textContent: label, onclick: e => { e.stopPropagation(); fn(t); } });
@@ -290,9 +295,7 @@
   async function getToolCode(t) {
     const parts = [];
     for (const f of toolFiles(t)) {                // shared libraries first, then the tool itself
-      const r = await fetch(bust(base() + f), { cache: 'no-store' });
-      if (!r.ok) throw new Error(f + ' returned ' + r.status);
-      parts.push(oneLine(await r.text()));
+      parts.push(oneLine(await getText(f)));
     }
     const pre = S.copyKeys ? CFG.filter(k => window[k] != null && window[k] !== '').map(k => 'window.' + k + '=' + JSON.stringify(window[k]) + ';').join('') : '';
     return toAddress(pre + parts.join(';'));
@@ -333,8 +336,8 @@
       // Fetch the code here and run it inline in the new tab (a fresh blank tab can be slow to load scripts by address);
       // if fetching fails, fall back to a normal script tag.
       (async () => {
-        try { for (const f of toolFiles(t)) { const r = await fetch(bust(base() + f), { cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status)); inject({ textContent: await r.text() }); } }
-        catch (e) { const s = inject({ src: bust(base() + 'tools/' + t.file) }); s.onerror = () => { try { w.alert('Could not load ' + t.file); } catch {} }; }
+        try { for (const f of toolFiles(t)) inject({ textContent: await getText(f) }); }
+        catch (e) { const s = inject({ src: vurl('tools/' + t.file) }); s.onerror = () => { try { w.alert('Could not load ' + t.file); } catch {} }; }
       })();
       flash('Opened "' + t.name + '" in a new tab. Tools that read the page will see a blank page there.', 7000);
     } catch (e) { flash('Could not start it in the new tab: ' + e.message, 8000, true); }
@@ -342,10 +345,10 @@
 
   // Load one repo file into a document: a normal script tag first; if the page refuses it, fetch the code and run it inline.
   const loadFile = (path, doc = document) => new Promise((resolve, reject) => {
-    const url = bust(base() + path);
+    const url = vurl(path);
     let settled = false;
     const inline = () => { if (settled) return; settled = true;
-      fetch(url, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(path + ' returned ' + r.status); return r.text(); })
+      getText(path)
         .then(code => { doc.head.appendChild(Object.assign(doc.createElement('script'), { textContent: code })); resolve(); }).catch(reject); };
     const s = doc.createElement('script'); s.src = url;
     s.onload = () => { if (!settled) { settled = true; resolve(); } };
@@ -354,6 +357,14 @@
     setTimeout(inline, 6000);                      // no event at all: try the inline route
   });
   const toolFiles = t => [...(t.needs || []), 'tools/' + t.file];
+  // Each file is downloaded at most once per hub opening; prefetch() starts it early (on hover or selection) so tools open faster
+  const textCache = new Map();
+  const getText = f => {
+    if (!textCache.has(f)) textCache.set(f, fetch(vurl(f)).then(r => { if (!r.ok) throw new Error(f + ' returned ' + r.status); return r.text(); })
+      .catch(e => { textCache.delete(f); throw e; }));
+    return textCache.get(f);
+  };
+  const prefetch = t => { if (t) toolFiles(t).forEach(f => getText(f).catch(() => {})); };
 
   function run(t) {
     markSeen(t);
@@ -364,10 +375,13 @@
       .catch(e => alert('Could not load ' + t.file + ' (' + e.message + '). Check the filenames in tools.json, or the site may block external scripts.'));
   }
 
+  const LK = '__hub_tools_cache_v1';                 // last known tool list, so the menu shows instantly next time
+  const cachedTools = () => { try { const c = JSON.parse(localStorage.getItem(LK)); return Array.isArray(c) ? c : null; } catch { return null; } };
   async function loadTools() {
     const r = await fetch(bust(base() + 'tools.json'), { cache: 'no-store' });
     if (!r.ok) throw new Error('tools.json returned ' + r.status);
     tools = await r.json();
+    try { localStorage.setItem(LK, JSON.stringify(tools)); } catch {}
     if (!S.seen) {            // first time on this site: treat everything as already seen, so only FUTURE changes show a badge
       S.seen = {}; tools.forEach(t => { const c = verOf(t); if (c) S.seen[t.file] = c; }); save();
     }
@@ -490,14 +504,17 @@
     e.stopPropagation();
     if (e.key === 'Escape') { if (view === 'set') setView('list'); else if (menuFor) { menuFor = ''; manual = null; render(); } else close(); return; }
     if (view !== 'list') return;
-    if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, shown.length - 1); render(); e.preventDefault(); }
+    if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, shown.length - 1); render(); prefetch(shown[sel]); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); render(); e.preventDefault(); }
+    else if (/^[1-9]$/.test(e.key) && !q.value && e.target === q && !e.ctrlKey && !e.metaKey && !e.altKey && shown[+e.key - 1]) { e.preventDefault(); run(shown[+e.key - 1]); }
     else if (e.key === 'Enter' && shown[sel] && e.target === q) run(shown[sel]);
   });
 
   if (window.__hub_notice) { note.textContent = window.__hub_notice; note.hidden = false; delete window.__hub_notice; }
   applyLook();
+  const quick = cachedTools();
+  if (quick) { tools = quick; render(); q.focus(); }
   loadTools()
-    .then(() => { render(); q.focus(); })
-    .catch(e => { lPane.textContent = 'Could not load tools.json: ' + e.message; });
+    .then(() => { if (view === 'list') render(); q.focus(); prefetch(shown[0]); })
+    .catch(e => { if (quick) flash('Showing the saved list; could not refresh it: ' + e.message, 8000, true); else lPane.textContent = 'Could not load tools.json: ' + e.message; });
 })();

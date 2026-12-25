@@ -48,6 +48,11 @@
     return rand(free(b));
   };
 
+  const medium = (b, bot) => (Math.random() < 0.65 ? hard : easy)(b, bot);   // usually smart, sometimes slips
+  const SAVE = '__ttt_v2';
+  const lsGet = () => { try { return JSON.parse(localStorage.getItem(SAVE)) || {}; } catch { return {}; } };
+  const lsSet = v => { try { localStorage.setItem(SAVE, JSON.stringify(v)); } catch {} };
+
   // ---- UI ----
   const host = document.createElement('div');
   host.id = ID;
@@ -55,6 +60,7 @@
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `
     <style>
+      .box:focus{outline:none}.k{position:absolute;top:4px;left:7px;font-size:10px;color:#6d6a64;font-weight:400}.c{position:relative}
       .box{width:290px;box-sizing:border-box;background:#262522;color:#fff;border:1px solid #3d3b38;border-radius:10px;
         box-shadow:0 8px 30px rgba(0,0,0,.6);font:14px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
         padding:12px;user-select:none}
@@ -73,21 +79,25 @@
       button,select{flex:1;background:#3d3b38;color:#fff;border:0;border-radius:6px;padding:7px 4px;font:inherit;cursor:pointer}
       button:hover,select:hover{background:#4a4845}
     </style>
-    <div class='box'>
+    <div class='box' tabindex='0'>
       <div class='hd'><span>Tic-tac-toe</span><span class='x'>\u2715</span></div>
       <div class='g'></div>
       <div class='st'></div>
       <div class='sc'></div>
+      <div class='sc' style='font-size:11.5px'>Keys 1–9 play a square · N = new round</div>
       <div class='ct'><button class='nr'>New round</button><button class='rs'>Reset score</button><select class='md'></select></div>
     </div>`;
   document.body.appendChild(host);
 
   const $ = q => root.querySelector(q);
   const grid = $('.g'), stat = $('.st'), score = $('.sc'), modeSel = $('.md'), hd = $('.hd');
-  [['Unbeatable bot', 'hard'], ['Easy bot', 'easy'], ['2 players', '2p']].forEach(([n, v]) => modeSel.add(new Option(n, v)));
+  [['Unbeatable bot', 'hard'], ['Medium bot', 'medium'], ['Easy bot', 'easy'], ['2 players', '2p']].forEach(([n, v]) => modeSel.add(new Option(n, v)));
+  const saved = lsGet();
+  if (['hard', 'medium', 'easy', '2p'].includes(saved.mode)) modeSel.value = saved.mode;
 
   let b, turn, starter = 'X', over, line = [], busy = false, token = 0;
-  const tally = { X: 0, O: 0, D: 0 };
+  const tally = { X: 0, O: 0, D: 0, ...(saved.mode === modeSel.value && saved.tally ? saved.tally : {}) };
+  const store = () => lsSet({ mode: modeSel.value, tally });
   const mode = () => modeSel.value;
   const names = () => (mode() === '2p' ? { X: 'X', O: 'O' } : { X: 'You', O: 'Bot' });
 
@@ -97,7 +107,8 @@
       const el = document.createElement('div');
       el.className = 'c' + (v ? ' ' + v : '') + (line.includes(i) ? ' win' : '');
       el.textContent = v;
-      el.onclick = () => click(i);
+      if (!v && !over) el.append(Object.assign(document.createElement('span'), { className: 'k', textContent: i + 1 }));
+      el.onclick = () => (over ? round() : click(i));
       grid.appendChild(el);
     });
     const n = names();
@@ -110,12 +121,13 @@
     const w = winner(b), n = names();
     if (w) {
       over = true; line = w.line; tally[w.p]++;
-      say(mode() === '2p' ? w.p + ' wins!' : (w.p === 'X' ? 'You win!' : 'Bot wins.'), w.p === 'X' || mode() === '2p' ? '#51cf66' : '#ff6b6b');
+      say((mode() === '2p' ? w.p + ' wins!' : (w.p === 'X' ? 'You win!' : 'Bot wins.')) + ' Click the board to play again.', w.p === 'X' || mode() === '2p' ? '#51cf66' : '#ff6b6b');
     } else if (!free(b).length) {
-      over = true; tally.D++; say('Draw.');
+      over = true; tally.D++; say('Draw. Click the board for another round.');
     } else {
       say(mode() === '2p' ? turn + "'s turn" : (turn === 'X' ? 'Your turn (X)' : 'Bot is thinking...'));
     }
+    if (over) store();
     render();
   };
 
@@ -126,7 +138,7 @@
     setTimeout(() => {
       if (my !== token) return;
       busy = false;
-      const i = (mode() === 'hard' ? hard : easy)(b.slice(), 'O');
+      const i = ({ hard, medium, easy }[mode()] || hard)(b.slice(), 'O');
       b[i] = 'O'; turn = 'X';
       finish();
     }, 250);
@@ -149,8 +161,18 @@
   };
 
   $('.nr').onclick = round;
-  $('.rs').onclick = () => { tally.X = tally.O = tally.D = 0; starter = 'X'; round(); };
-  modeSel.onchange = () => { tally.X = tally.O = tally.D = 0; starter = 'X'; round(); };
+  $('.rs').onclick = () => { tally.X = tally.O = tally.D = 0; starter = 'X'; store(); round(); };
+  modeSel.onchange = () => { tally.X = tally.O = tally.D = 0; starter = 'X'; store(); round(); };
+  const box = $('.box');
+  box.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.target !== box) return;
+    const n = /^(Digit|Numpad)([1-9])$/.exec(e.code);
+    if (n) { e.preventDefault(); over ? round() : click(+n[2] - 1); }
+    else if (e.key === 'n' || e.key === 'N') round();
+  });
+  for (const t of ['keyup', 'keypress']) box.addEventListener(t, e => e.stopPropagation());
+  grid.addEventListener('click', () => box.focus());
   $('.x').onclick = () => { token++; host.remove(); };
 
   let drag = false, dx = 0, dy = 0;
@@ -169,4 +191,5 @@
   hd.addEventListener('pointerup', () => { drag = false; });
 
   round();
+  setTimeout(() => box.focus(), 30);
 })();

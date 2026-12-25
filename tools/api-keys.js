@@ -75,7 +75,8 @@
     if (ve) { body.append(el('div', { className: 'note err', textContent: ve.message })); passForm(true); return; }
     body.append(el('div', { className: 'note', textContent: 'Keys are encrypted in your browser before they are stored, so your database only ever holds scrambled text. Add as many as you like: when one runs out the next one is used automatically, top to bottom.' }));
     const top = el('div', { className: 'row' }, el('button', { className: 'pri', textContent: '+ Add a key', onclick: () => { editing = { isNew: true, e: { id: P.newId(), provider: 'gemini' } }; render(); } }),
-      el('button', { textContent: 'Refresh', onclick: () => refresh() }));
+      el('button', { textContent: 'Refresh', onclick: () => refresh() }),
+      el('button', { textContent: 'Test all', title: 'Check every key that is turned on, one after another', disabled: busy || !entries.length, onclick: testAll }));
     body.append(top);
     if (editing) { body.append(form()); }
     if (!entries.length && !editing) body.append(el('div', { className: 'note', textContent: 'No keys in this vault yet. Click "Add a key". If you expected to see keys here, the passphrase is probably different: every passphrase opens its own separate vault, and a wrong one can never open someone else\'s.' }));
@@ -116,6 +117,14 @@
     }
     c.append(acts); return c;
   }
+  async function testAll() {
+    if (editing) return;                               // redrawing would wipe the open form
+    const todo = entries.filter(e => e.enabled !== false);
+    todo.forEach(e => { results[e.id] = { ok: false, msg: 'Waiting...' }; });
+    render();
+    for (const e of todo) { results[e.id] = { ok: false, msg: 'Testing...' }; render(); results[e.id] = await P.test(e); render(); }
+    refresh();
+  }
   function move(e, d) {
     const v = vaultEntries(), i = v.findIndex(x => x.id === e.id), j = i + d;
     if (j < 0 || j >= v.length) return;
@@ -143,6 +152,14 @@
       hint.textContent = pv.hint || ''; if (isNew) vis.checked = !!pv.vision;
     };
     sel.onchange = () => { if (isNew) models.value = ''; sync(); };
+    key.addEventListener('input', () => {             // pasted key: pick the service it belongs to
+      if (!isNew || !P.guessProvider) return;
+      const k = key.value.trim(), g = P.guessProvider(k);
+      if (g && g !== sel.value) { sel.value = g; models.value = ''; sync(); }
+      const b = Object.entries(P.OPENAI_BASES || {}).find(([pre]) => k.startsWith(pre));
+      if (b && sel.value === 'openai' && !base.value) base.value = b[1];
+      if (!label.value) label.placeholder = (P.PROVIDERS[sel.value] || {}).name || label.placeholder;
+    });
     baseWrap.append(el('label', { textContent: 'Base URL (only for "Other"; leave empty for OpenRouter)' }), base);
     f.append(el('label', { textContent: 'Service' }), sel, hint, el('label', { textContent: 'Name' }), label, el('label', { textContent: 'API key' }), el('div', { className: 'row' }, key, show),
       el('label', { textContent: 'Models to try, in order (comma separated)' }), models, baseWrap,

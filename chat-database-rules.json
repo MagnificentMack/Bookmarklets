@@ -9,10 +9,18 @@
           "$id": {
             ".write": "!data.exists() && newData.exists()",
             ".validate": "newData.hasChildren(['n', 't', 'ts'])",
-            "n": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
-            "t": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 500" },
-            "ts": { ".validate": "newData.val() == now" },
-            "$other": { ".validate": false }
+            "n": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
+            },
+            "t": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 500"
+            },
+            "ts": {
+              ".validate": "newData.val() == now"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "reads": {
@@ -28,6 +36,67 @@
             ".write": true,
             ".validate": "newData.isNumber() && newData.val() <= now + 60000"
           }
+        }
+      }
+    },
+    "vault": {
+      "$vid": {
+        ".read": "$vid.matches(/^[0-9a-f]{20}$/)",
+        ".write": "$vid.matches(/^[0-9a-f]{20}$/)",
+        "blob": {
+          ".validate": "newData.hasChildren(['v', 'iv', 'ct'])",
+          "v": {
+            ".validate": "newData.isNumber()"
+          },
+          "iv": {
+            ".validate": "newData.isString() && newData.val().length <= 40"
+          },
+          "ct": {
+            ".validate": "newData.isString() && newData.val().length <= 200000"
+          },
+          "ts": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "state": {
+          "usage": {
+            "$day": {
+              "$kid": {
+                "$model": {
+                  "c": {
+                    ".validate": "newData.isNumber()"
+                  },
+                  "l": {
+                    ".validate": "newData.isNumber()"
+                  },
+                  "$other": {
+                    ".validate": false
+                  }
+                }
+              }
+            }
+          },
+          "cool": {
+            "$kid": {
+              "$model": {
+                ".validate": "newData.isNumber()"
+              }
+            }
+          },
+          "bad": {
+            "$kid": {
+              ".validate": "newData.isNumber()"
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
         }
       }
     }

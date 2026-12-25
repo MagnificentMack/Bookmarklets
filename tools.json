@@ -1,73 +1,114 @@
 [
-    {
+  {
     "name": "AI chat",
     "file": "ai-chat.js",
-    "desc": "Chat that switches API keys automatically",
-    "needs": ["lib/apipool.js"],
-    "v": "1.0", "date": "2026-11-13", "note": "New: shows which key answered and what it skipped"
+    "desc": "Chat that switches API keys automatically and can see your screen",
+    "needs": [
+      "lib/apipool.js"
+    ],
+    "v": "2.0",
+    "date": "2026-12-25",
+    "note": "Screenshot button (whole screen or drag an area), paste or drop pictures, Stop and Try again, copy buttons, code blocks, keeps your chat and window size"
   },
-      {
+  {
     "name": "Chat",
     "file": "chat.js",
     "desc": "Group chat that saves across devices",
-    "tags": "chat messages friends"
+    "tags": "chat messages friends",
+    "v": "1.1",
+    "date": "2026-12-25",
+    "note": "Messages that say your name are highlighted and beep, Esc hides the chat, Up arrow brings back your last message, faster with long chats"
   },
-    {
+  {
     "name": "API keys",
     "file": "api-keys.js",
     "desc": "Store any number of API keys; the next one is used automatically when one runs out",
-    "needs": ["lib/apipool.js"],
-    "v": "1.0", "date": "2026-11-13", "note": "New: encrypted key vault for Gemini, OpenRouter, Claude and any OpenAI-style service"
+    "needs": [
+      "lib/apipool.js"
+    ],
+    "v": "1.1",
+    "date": "2026-12-25",
+    "note": "Test all keys at once, the service is picked for you when you paste a key, Claude keys work without typing model names"
   },
-    {
+  {
     "name": "IFrame",
     "file": "float-window.js",
     "desc": "Open any URL in a draggable, resizable window",
-    "tags": "iframe browser window"
+    "tags": "iframe browser window",
+    "v": "2.0",
+    "date": "2026-12-25",
+    "note": "Address bar to change pages, remembers recent sites and the window size, type words to search, smoother dragging"
   },
   {
     "name": "Krillion Cheats",
     "file": "gemini-screenshot.js",
     "desc": "Screenshot the page and get answers from whichever API key has quota left",
-    "needs": ["lib/apipool.js"],
-    "v": "3.0", "date": "2026-11-13", "note": "Now uses every key in your vault (any provider) and switches automatically"
+    "needs": [
+      "lib/apipool.js"
+    ],
+    "v": "3.1",
+    "date": "2026-12-25",
+    "note": "Ask your own question, pick an area of the screen, shares the screen with AI chat, Stop sharing link",
+    "sites": [
+      "krillion.io",
+      "krillion.org"
+    ]
   },
   {
     "name": "Krillion Game",
     "file": "krillion-trainer.js",
     "desc": "Krillion clone",
-    "tags": "krillion game multiplayer openrouter"
+    "tags": "krillion game multiplayer openrouter",
+    "v": "1.1",
+    "date": "2026-12-25",
+    "note": "Uses any key in your API keys vault and switches when one runs out",
+    "needs": [
+      "lib/apipool.js"
+    ]
   },
   {
     "name": "Chess",
     "file": "chess.js",
     "desc": "Play chess against a bot (Easy, Medium, Hard)",
-    "tags": "game chess"
+    "tags": "game chess",
+    "v": "2.0",
+    "date": "2026-12-25",
+    "note": "Stronger bot that thinks in the background, Expert level, play as Black, hints, drag pieces, pick your promotion, game is saved, all draw rules"
   },
   {
     "name": "Tic-tac-toe",
     "file": "tictactoe.js",
     "desc": "Unbeatable bot, easy bot, or 2 players",
-    "tags": "XOXO"
+    "tags": "XOXO",
+    "v": "1.1",
+    "date": "2026-12-25",
+    "note": "Medium bot, keys 1-9, click the board to play again, remembers mode and score"
   },
-  
   {
     "name": "Bit Jets",
     "file": "bit-jets.js",
     "desc": "Dogfight game.",
-    "tags": "game jets multiplayer"
+    "tags": "game jets multiplayer",
+    "v": "1.1",
+    "date": "2026-12-25",
+    "note": "P pauses (and it pauses when you click away), F or double-click for full window, remembers window and bot count, smoother on big screens"
   },
   {
     "name": "Fireball",
     "file": "fb-game.js",
     "desc": "Canvas effect on click",
-    "tags": "game canvas"
+    "tags": "game canvas",
+    "v": "1.1",
+    "date": "2026-12-25",
+    "note": "Esc turns it off, and a note says how"
   },
   {
     "name": "Lightning",
     "file": "lightning.js",
     "desc": "Canvas effect on click",
-    "tags": "effect canvas fun"
+    "tags": "effect canvas fun",
+    "v": "2.0",
+    "date": "2026-12-25",
+    "note": "Much lighter on the computer, Esc or run again turns it off, sharper on high-res screens, same speed on fast screens"
   }
-
 ]
